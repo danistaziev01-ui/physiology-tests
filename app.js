@@ -102,15 +102,23 @@ function renderProgress() {
 
 function startQuiz(topic, opener = quizOpener, questions = topic.questions) {
   quizOpener = opener;
-  attempt = { topic, questions, isReview: questions !== topic.questions, index: 0, answers: [] };
+  attempt = { topic, questions, isReview: questions !== topic.questions, index: 0, answers: [], completed: false };
   quizTitle.textContent = topic.title;
   if (!quiz.open) quiz.showModal();
   renderQuestion();
 }
 
-function renderQuestion() {
-  const { questions, index, isReview } = attempt;
+function goToQuestion(index) {
+  attempt.index = index;
+  renderQuestion();
+}
+
+function renderQuestion(focusFeedback = false) {
+  const { questions, index, isReview, completed } = attempt;
   const { prompt, options, correctIndices } = questions[index];
+  const response = attempt.answers[index] ?? { selectedIndices: [] };
+  attempt.answers[index] = response;
+  const submitted = response.passed !== undefined;
   const multiple = correctIndices.length > 1;
   const phase = isReview ? "Повторение · " : "";
   const counter = element("p", "quiz-counter", phase + "Вопрос " + (index + 1) + " из " + questions.length);
@@ -132,56 +140,69 @@ function renderQuestion() {
     input.type = multiple ? "checkbox" : "radio";
     input.name = "answer";
     input.value = String(optionIndex);
+    input.checked = response.selectedIndices.includes(optionIndex);
+    input.disabled = submitted;
+    if (submitted && correctIndices.includes(optionIndex)) {
+      label.classList.add("correct");
+    } else if (submitted && input.checked) {
+      label.classList.add("incorrect");
+    }
     label.append(input, element("span", "", letters[optionIndex] + ". " + option));
     answers.append(label);
   }
+  form.append(answers);
 
-  const check = button("Проверить ответ", "button primary");
-  check.type = "submit";
-  check.disabled = true;
-  form.append(answers, check);
-  answers.addEventListener("change", () => { check.disabled = !answers.querySelector("input:checked"); });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const checked = [...answers.querySelectorAll("input:checked")];
-    if (!checked.length || check.disabled) return;
-    check.disabled = true;
-    const passed = checked.length === correctIndices.length &&
-      checked.every((input) => correctIndices.includes(Number(input.value)));
-    const optionText = (optionIndex) => letters[optionIndex] + ". " + options[optionIndex];
-    const correctText = correctIndices.map(optionText).join(" / ");
-    const selected = checked.map((input) => optionText(Number(input.value))).join(" / ");
-    attempt.answers.push({ prompt, correct: correctText, selected, passed });
-    for (const input of answers.querySelectorAll("input")) {
-      input.disabled = true;
-      if (correctIndices.includes(Number(input.value))) {
-        input.parentElement.classList.add("correct");
-      } else if (input.checked) {
-        input.parentElement.classList.add("incorrect");
-      }
-    }
+  const actions = element("div", "quiz-actions");
+  if (index > 0) {
+    const previous = button("Предыдущий вопрос", "button");
+    previous.addEventListener("click", () => goToQuestion(index - 1));
+    actions.append(previous);
+  }
 
-    const feedback = element("div", "feedback");
+  let feedback;
+  if (submitted) {
+    feedback = element("div", "feedback");
     feedback.tabIndex = -1;
+    const keyLabel = multiple ? "Правильные ответы — " : "Правильный ответ — ";
     feedback.append(
-      element("strong", "", passed ? "Верно" : (multiple ? "Правильные ответы — " : "Правильный ответ — ") + correctText),
+      element("strong", "", response.passed ? "Верно" : keyLabel + response.correct),
     );
+    form.append(feedback);
     const last = index + 1 === questions.length;
-    const next = button(last ? "Посмотреть результат" : "Следующий вопрос", "button primary");
-    next.addEventListener("click", () => {
-      if (last) {
-        finishQuiz();
-      } else {
-        attempt.index++;
-        renderQuestion();
-      }
+    const nextLabel = completed ? "К результату" : "Посмотреть результат";
+    const next = button(last ? nextLabel : "Следующий вопрос", "button primary");
+    next.addEventListener("click", last ? finishQuiz : () => goToQuestion(index + 1));
+    actions.append(next);
+    if (completed && !last) {
+      const backToResult = button("К результату", "button");
+      backToResult.addEventListener("click", finishQuiz);
+      actions.append(backToResult);
+    }
+  } else {
+    const check = button("Проверить ответ", "button primary");
+    check.type = "submit";
+    check.disabled = response.selectedIndices.length === 0;
+    actions.append(check);
+    answers.addEventListener("change", () => {
+      response.selectedIndices = Array.from(answers.querySelectorAll("input:checked"), (input) => Number(input.value));
+      check.disabled = response.selectedIndices.length === 0;
     });
-    check.replaceWith(feedback, next);
-    feedback.focus();
-  });
-
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const selected = response.selectedIndices;
+      if (!selected.length || response.passed !== undefined) return;
+      const optionText = (optionIndex) => letters[optionIndex] + ". " + options[optionIndex];
+      response.prompt = prompt;
+      response.correct = correctIndices.map(optionText).join(" / ");
+      response.selected = selected.map(optionText).join(" / ");
+      response.passed = selected.length === correctIndices.length &&
+        selected.every((optionIndex) => correctIndices.includes(optionIndex));
+      renderQuestion(true);
+    });
+  }
+  form.append(actions);
   quizBody.replaceChildren(counter, question, form);
-  question.focus();
+  (focusFeedback ? feedback : question).focus();
 }
 
 function saveScore(topic, score, total) {
@@ -197,10 +218,11 @@ function saveScore(topic, score, total) {
 }
 
 function finishQuiz() {
-  const { topic, questions, isReview, answers } = attempt;
+  const { topic, questions, isReview, answers, completed } = attempt;
   const missedQuestions = questions.filter((_, index) => !answers[index].passed);
   const score = answers.length - missedQuestions.length;
-  if (!isReview) saveScore(topic, score, answers.length);
+  if (!isReview && !completed) saveScore(topic, score, answers.length);
+  attempt.completed = true;
 
   const result = element("p", "result");
   result.tabIndex = -1;
@@ -210,25 +232,30 @@ function finishQuiz() {
   );
   const actions = element("div", "quiz-actions");
   const done = button("К оглавлению", missedQuestions.length ? "button" : "button primary");
+  const back = button("К вопросам", "button");
   const retry = button("Пройти весь тест заново", "button");
   done.addEventListener("click", () => quiz.close());
+  back.addEventListener("click", () => goToQuestion(attempt.index));
   retry.addEventListener("click", () => startQuiz(topic));
   if (missedQuestions.length) {
     const retryMistakes = button("Повторить ошибки (" + missedQuestions.length + ")", "button primary");
     retryMistakes.addEventListener("click", () => startQuiz(topic, quizOpener, missedQuestions));
     actions.append(retryMistakes);
   }
-  actions.append(done, retry);
+  actions.append(back, done, retry);
 
   const summary = element("h3", "question", isReview ? "Разбор повторения" : "Разбор ответов");
   const review = element("ol", "review");
-  for (const answer of answers) {
+  for (const [index, answer] of answers.entries()) {
     const row = element("li");
     const details = element("details");
+    const openQuestion = button("Открыть вопрос " + (index + 1), "button");
+    openQuestion.addEventListener("click", () => goToQuestion(index));
     details.append(
       element("summary", "", (answer.passed ? "Верно. " : "Ошибка. ") + answer.prompt),
       element("p", "", "Ваш выбор — " + answer.selected),
       element("p", "", "По ключу — " + answer.correct),
+      openQuestion,
     );
     row.append(details);
     review.append(row);
