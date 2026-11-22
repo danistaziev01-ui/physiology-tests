@@ -97,6 +97,7 @@ function storeDraft(topic, draft) {
 function saveDraft() {
   const { topic, questions, isReview, index, answers, completed } = attempt;
   if (completed) return;
+  if (!isReview && answers.length === 1 && !answers[0].selectedIndices.length) return;
   storeDraft(topic, {
     bankSize: topic.questions.length,
     index,
@@ -215,6 +216,27 @@ function goToQuestion(index) {
   renderQuestion();
 }
 
+function confirmRestart() {
+  const heading = element("h3", "result question", "Начать тест заново?");
+  const message = element("p", "", "Ответы текущей попытки будут удалены. Лучший результат сохранится.");
+  const actions = element("div", "quiz-actions");
+  const cancel = button("Продолжить попытку", "button");
+  cancel.id = "cancel-restart";
+  cancel.addEventListener("click", () => {
+    renderQuestion();
+    quizBody.querySelector("#restart-quiz").focus();
+  });
+  const restart = button("Сбросить и начать заново", "button primary");
+  restart.addEventListener("click", () => {
+    const { topic } = attempt;
+    storeDraft(topic, null);
+    startQuiz(topic);
+  });
+  actions.append(cancel, restart);
+  quizBody.replaceChildren(heading, message, actions);
+  cancel.focus();
+}
+
 function renderQuestion(focusFeedback = false) {
   const { questions, index, isReview, completed } = attempt;
   const { prompt, options, correctIndices } = questions[index];
@@ -298,6 +320,10 @@ function renderQuestion(focusFeedback = false) {
       renderQuestion(true);
     });
   }
+  const restart = button("Начать заново", "button");
+  restart.id = "restart-quiz";
+  restart.addEventListener("click", confirmRestart);
+  actions.append(restart);
   form.append(actions);
   quizBody.replaceChildren(counter, question, form);
   saveDraft();
@@ -371,6 +397,13 @@ function finishQuiz() {
 const startMixed = document.querySelector("#start-mixed");
 startMixed.addEventListener("click", () => openQuiz(mixedTest, startMixed));
 closeQuiz.addEventListener("click", () => quiz.close());
+quiz.addEventListener("cancel", (event) => {
+  const cancelRestart = quizBody.querySelector("#cancel-restart");
+  if (cancelRestart) {
+    event.preventDefault();
+    cancelRestart.click();
+  }
+});
 quiz.addEventListener("close", () => {
   const topicId = quizOpener?.dataset.topic;
   attempt = undefined;
