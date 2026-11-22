@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f5">
+  <meta name="description" content="Интерактивный сборник тестов по физиологии человека с разбором ответов.">
+  <title>Физиология человека · Учебный журнал</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./questions.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Перейти к содержанию</a>
+  <header class="masthead wrap">
+    <a class="brand" href="./" aria-label="Физиология, главная"><span class="mark" aria-hidden="true">Ф</span> Физиология</a>
+    <nav aria-label="Основное меню">
+      <a href="#contents">Оглавление</a>
+      <a href="#progress">Мой прогресс</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section class="cover" aria-labelledby="title">
+      <div class="cover-copy">
+        <p class="edition">Учебный журнал <span></span> Выпуск № 01</p>
+        <h1 id="title">Физиология<br>человека</h1>
+        <p class="intro">Тесты о том, как работает организм. Выберите тему, проверьте себя и разберите каждый ответ.</p>
+        <a class="button primary" href="#contents">Выбрать тему <span aria-hidden="true">↓</span></a>
+        <p class="cover-count" id="cover-count"></p>
+      </div>
+      <figure class="cover-art">
+        <img src="./heart.jpg" alt="Иллюстрация сердца в виде фарфоровой скульптуры на синем фоне" fetchpriority="high">
+        <figcaption><span>Илл. 01</span><span>Сердце человека</span></figcaption>
+      </figure>
+    </section>
+    <section id="contents" class="catalog" aria-labelledby="contents-title">
+      <h2 id="contents-title">Оглавление</h2>
+      <div class="chapters" id="chapters"></div>
+      <div class="featured-tests" aria-labelledby="featured-title">
+        <div>
+          <h3 id="featured-title">Пищеварение и ЧЛО</h3>
+          <p id="mixed-summary">139 вопросов</p>
+        </div>
+        <button type="button" class="button primary" id="start-mixed">Пройти обе темы</button>
+      </div>
+      <noscript><p>Включите JavaScript, чтобы открыть оглавление и пройти тесты.</p></noscript>
+    </section>
+    <section id="progress" class="progress-panel" aria-labelledby="progress-title">
+      <div>
+        <h2 id="progress-title">Мой прогресс</h2>
+        <p id="progress-summary">Завершите первый тест, чтобы увидеть результат.</p>
+      </div>
+      <div class="progress-track">
+        <strong id="progress-count"></strong>
+        <progress id="progress-bar" aria-label="Пройденные темы" value="0" max="2"></progress>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <span>Физиология человека · Учебный журнал</span>
+  </footer>
+  <dialog id="quiz" aria-labelledby="quiz-title">
+    <div class="dialog-head">
+      <h2 id="quiz-title"></h2>
+      <button type="button" class="close" id="quiz-close" aria-label="Закрыть тест">×</button>
+    </div>
+    <div id="quiz-body"></div>
+  </dialog>
+</body>
+</html>
