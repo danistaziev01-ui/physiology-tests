@@ -81,7 +81,7 @@ dialog::backdrop { background: #11132eb0; }
 .answer.incorrect { border-color: #a84a55; background: #fae9eb; }
 .feedback { background: var(--lavender); padding: .8rem; margin-bottom: 1rem; }
 .feedback strong { display: block; }
-.quiz-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+.quiz-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: 1rem; }
 .result { margin: 1.1rem 0; }
 .result strong { font-family: var(--display); font-size: 2.4rem; font-weight: 400; color: var(--blue); }
 .review { padding-left: 1.45rem; }

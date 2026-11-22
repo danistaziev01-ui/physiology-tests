@@ -68,7 +68,6 @@ function renderCatalog() {
     const heading = element("h3", "", topic.title);
     const action = button("", "topic");
     action.setAttribute("aria-label", "Открыть тест «" + topic.title + "»");
-    const result = results.get(topic.id);
     action.dataset.topic = topic.id;
     const questionCount = quantity(topic.questions.length, ["вопрос", "вопроса", "вопросов"]);
     const tail = element("span", "topic-tail", questionCount + scoreText(topic));
@@ -101,19 +100,20 @@ function renderProgress() {
     quantity(mixedTest.questions.length, ["вопрос", "вопроса", "вопросов"]) + scoreText(mixedTest);
 }
 
-function startQuiz(topic, opener = quizOpener) {
+function startQuiz(topic, opener = quizOpener, questions = topic.questions) {
   quizOpener = opener;
-  attempt = { topic, index: 0, answers: [] };
+  attempt = { topic, questions, isReview: questions !== topic.questions, index: 0, answers: [] };
   quizTitle.textContent = topic.title;
   if (!quiz.open) quiz.showModal();
   renderQuestion();
 }
 
 function renderQuestion() {
-  const { topic, index } = attempt;
-  const { prompt, options, correctIndices } = topic.questions[index];
+  const { questions, index, isReview } = attempt;
+  const { prompt, options, correctIndices } = questions[index];
   const multiple = correctIndices.length > 1;
-  const counter = element("p", "quiz-counter", "Вопрос " + (index + 1) + " из " + topic.questions.length);
+  const phase = isReview ? "Повторение · " : "";
+  const counter = element("p", "quiz-counter", phase + "Вопрос " + (index + 1) + " из " + questions.length);
   const question = element("h3", "question", prompt);
   question.id = "current-question";
   question.tabIndex = -1;
@@ -166,7 +166,7 @@ function renderQuestion() {
     feedback.append(
       element("strong", "", passed ? "Верно" : (multiple ? "Правильные ответы — " : "Правильный ответ — ") + correctText),
     );
-    const last = index + 1 === topic.questions.length;
+    const last = index + 1 === questions.length;
     const next = button(last ? "Посмотреть результат" : "Следующий вопрос", "button primary");
     next.addEventListener("click", () => {
       if (last) {
@@ -184,18 +184,23 @@ function renderQuestion() {
   question.focus();
 }
 
-function finishQuiz() {
-  const { topic, answers } = attempt;
-  const score = answers.filter(({ passed }) => passed).length;
+function saveScore(topic, score, total) {
   const previous = results.get(topic.id);
-  const best = previous?.total === answers.length ? Math.max(score, previous.score) : score;
-  results.set(topic.id, { score: best, total: answers.length });
+  const best = previous?.total === total ? Math.max(score, previous.score) : score;
+  results.set(topic.id, { score: best, total });
   try {
     localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(results)));
   } catch {
     // The current page keeps the result if browser storage is unavailable.
   }
   renderProgress();
+}
+
+function finishQuiz() {
+  const { topic, questions, isReview, answers } = attempt;
+  const missedQuestions = questions.filter((_, index) => !answers[index].passed);
+  const score = answers.length - missedQuestions.length;
+  if (!isReview) saveScore(topic, score, answers.length);
 
   const result = element("p", "result");
   result.tabIndex = -1;
@@ -203,7 +208,19 @@ function finishQuiz() {
     element("strong", "", score + " из " + answers.length),
     element("span", "", " верных ответов"),
   );
-  const summary = element("h3", "question", "Разбор ответов");
+  const actions = element("div", "quiz-actions");
+  const done = button("К оглавлению", missedQuestions.length ? "button" : "button primary");
+  const retry = button("Пройти весь тест заново", "button");
+  done.addEventListener("click", () => quiz.close());
+  retry.addEventListener("click", () => startQuiz(topic));
+  if (missedQuestions.length) {
+    const retryMistakes = button("Повторить ошибки (" + missedQuestions.length + ")", "button primary");
+    retryMistakes.addEventListener("click", () => startQuiz(topic, quizOpener, missedQuestions));
+    actions.append(retryMistakes);
+  }
+  actions.append(done, retry);
+
+  const summary = element("h3", "question", isReview ? "Разбор повторения" : "Разбор ответов");
   const review = element("ol", "review");
   for (const answer of answers) {
     const row = element("li");
@@ -216,13 +233,11 @@ function finishQuiz() {
     row.append(details);
     review.append(row);
   }
-  const actions = element("div", "quiz-actions");
-  const done = button("К оглавлению", "button primary");
-  const retry = button("Пройти ещё раз", "button");
-  done.addEventListener("click", () => quiz.close());
-  retry.addEventListener("click", () => startQuiz(topic));
-  actions.append(done, retry);
-  quizBody.replaceChildren(result, summary, review, actions);
+  quizBody.replaceChildren(result);
+  if (isReview && !missedQuestions.length) {
+    quizBody.append(element("p", "feedback", "Все ошибки исправлены."));
+  }
+  quizBody.append(actions, summary, review);
   result.focus();
 }
 
