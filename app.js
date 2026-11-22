@@ -1,6 +1,8 @@
 "use strict";
 
 const storageKey = "physiology-journal-results-v1";
+const draftKeyPrefix = "physiology-journal-draft-v1:";
+const memoryDrafts = new Map();
 const catalog = document.querySelector("#chapters");
 const quiz = document.querySelector("#quiz");
 const quizTitle = document.querySelector("#quiz-title");
@@ -41,6 +43,71 @@ function loadResults() {
   return loaded;
 }
 
+function loadDraft(topic) {
+  try {
+    const saved = memoryDrafts.has(topic.id)
+      ? memoryDrafts.get(topic.id)
+      : JSON.parse(localStorage.getItem(draftKeyPrefix + topic.id));
+    if (saved?.bankSize !== topic.questions.length) return;
+
+    const { index, questionIndices, responses } = saved;
+    const isReview = questionIndices !== null;
+    let questions = topic.questions;
+    if (isReview) {
+      if (!Array.isArray(questionIndices) || !questionIndices.length ||
+          !questionIndices.every((position, i) => Number.isInteger(position) && position >= 0 &&
+            position < questions.length && (i === 0 || position > questionIndices[i - 1]))) return;
+      questions = questionIndices.map((position) => questions[position]);
+    }
+    if (!Array.isArray(responses) || responses.length > questions.length ||
+        !Number.isInteger(index) || index < 0 || index >= responses.length) return;
+
+    const answers = [];
+    for (const [i, response] of responses.entries()) {
+      const question = questions[i];
+      const selected = response?.selected;
+      if (!Array.isArray(selected) || typeof response.submitted !== "boolean" ||
+          !selected.every((option) => Number.isInteger(option) && option >= 0 && option < question.options.length) ||
+          new Set(selected).size !== selected.length ||
+          (question.correctIndices.length === 1 && selected.length > 1) ||
+          (response.submitted && selected.length === 0) ||
+          (!response.submitted && i < responses.length - 1)) return;
+      answers.push(response.submitted ? gradeAnswer(question, selected) : { selectedIndices: selected });
+    }
+    return { topic, questions, isReview, index, answers, completed: false };
+  } catch {
+    // Unavailable or invalid storage does not prevent a new attempt.
+  }
+}
+
+function storeDraft(topic, draft) {
+  const key = draftKeyPrefix + topic.id;
+  try {
+    if (draft) {
+      localStorage.setItem(key, JSON.stringify(draft));
+    } else {
+      localStorage.removeItem(key);
+    }
+    memoryDrafts.delete(topic.id);
+  } catch {
+    memoryDrafts.set(topic.id, draft);
+  }
+}
+
+function saveDraft() {
+  const { topic, questions, isReview, index, answers, completed } = attempt;
+  if (completed) return;
+  storeDraft(topic, {
+    bankSize: topic.questions.length,
+    index,
+    questionIndices: isReview ? questions.map((question) => topic.questions.indexOf(question)) : null,
+    responses: answers.map(({ selectedIndices, passed }) => ({
+      selected: selectedIndices,
+      submitted: passed !== undefined,
+    })),
+  });
+}
+
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -67,17 +134,25 @@ function renderCatalog() {
     const article = element("article", "chapter");
     const heading = element("h3", "", topic.title);
     const action = button("", "topic");
-    action.setAttribute("aria-label", "Открыть тест «" + topic.title + "»");
+    const draft = loadDraft(topic);
+    const actionText = draft ? "Продолжить тест" : "Открыть тест";
+    action.setAttribute("aria-label", actionText + " «" + topic.title + "»");
     action.dataset.topic = topic.id;
     const questionCount = quantity(topic.questions.length, ["вопрос", "вопроса", "вопросов"]);
-    const tail = element("span", "topic-tail", questionCount + scoreText(topic));
+    const tail = element("span", "topic-tail", questionCount + draftText(draft) + scoreText(topic));
     const arrow = element("span", "topic-arrow", "↗");
     arrow.setAttribute("aria-hidden", "true");
     tail.append(arrow);
-    action.addEventListener("click", () => startQuiz(topic, action));
+    action.addEventListener("click", () => openQuiz(topic, action));
     article.append(heading, tail, action);
     catalog.append(article);
   }
+}
+
+function draftText(draft) {
+  if (!draft) return "";
+  const label = draft.isReview ? "Повторение" : "Продолжить";
+  return " · " + label + " с вопроса " + (draft.index + 1) + " из " + draft.questions.length;
 }
 
 function scoreText(topic) {
@@ -96,16 +171,43 @@ function renderProgress() {
   const progress = document.querySelector("#progress-bar");
   progress.max = topics.length;
   progress.value = completedTopics;
+  const draft = loadDraft(mixedTest);
   document.querySelector("#mixed-summary").textContent =
-    quantity(mixedTest.questions.length, ["вопрос", "вопроса", "вопросов"]) + scoreText(mixedTest);
+    quantity(mixedTest.questions.length, ["вопрос", "вопроса", "вопросов"]) + draftText(draft) + scoreText(mixedTest);
+  document.querySelector("#start-mixed").textContent = draft ? "Продолжить общий тест" : "Пройти обе темы";
+}
+
+function openQuiz(topic, opener) {
+  const draft = loadDraft(topic);
+  if (draft) {
+    showQuiz(draft, opener);
+  } else {
+    startQuiz(topic, opener);
+  }
 }
 
 function startQuiz(topic, opener = quizOpener, questions = topic.questions) {
+  showQuiz({ topic, questions, isReview: questions !== topic.questions, index: 0, answers: [], completed: false }, opener);
+}
+
+function showQuiz(nextAttempt, opener) {
   quizOpener = opener;
-  attempt = { topic, questions, isReview: questions !== topic.questions, index: 0, answers: [], completed: false };
-  quizTitle.textContent = topic.title;
+  attempt = nextAttempt;
+  quizTitle.textContent = attempt.topic.title;
   if (!quiz.open) quiz.showModal();
   renderQuestion();
+}
+
+function gradeAnswer({ prompt, options, correctIndices }, selectedIndices) {
+  const optionText = (optionIndex) => letters[optionIndex] + ". " + options[optionIndex];
+  return {
+    selectedIndices,
+    prompt,
+    correct: correctIndices.map(optionText).join(" / "),
+    selected: selectedIndices.map(optionText).join(" / "),
+    passed: selectedIndices.length === correctIndices.length &&
+      selectedIndices.every((optionIndex) => correctIndices.includes(optionIndex)),
+  };
 }
 
 function goToQuestion(index) {
@@ -186,22 +288,19 @@ function renderQuestion(focusFeedback = false) {
     answers.addEventListener("change", () => {
       response.selectedIndices = Array.from(answers.querySelectorAll("input:checked"), (input) => Number(input.value));
       check.disabled = response.selectedIndices.length === 0;
+      saveDraft();
     });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const selected = response.selectedIndices;
       if (!selected.length || response.passed !== undefined) return;
-      const optionText = (optionIndex) => letters[optionIndex] + ". " + options[optionIndex];
-      response.prompt = prompt;
-      response.correct = correctIndices.map(optionText).join(" / ");
-      response.selected = selected.map(optionText).join(" / ");
-      response.passed = selected.length === correctIndices.length &&
-        selected.every((optionIndex) => correctIndices.includes(optionIndex));
+      attempt.answers[index] = gradeAnswer(questions[index], selected);
       renderQuestion(true);
     });
   }
   form.append(actions);
   quizBody.replaceChildren(counter, question, form);
+  saveDraft();
   (focusFeedback ? feedback : question).focus();
 }
 
@@ -221,6 +320,7 @@ function finishQuiz() {
   const { topic, questions, isReview, answers, completed } = attempt;
   const missedQuestions = questions.filter((_, index) => !answers[index].passed);
   const score = answers.length - missedQuestions.length;
+  if (!completed) storeDraft(topic, null);
   if (!isReview && !completed) saveScore(topic, score, answers.length);
   attempt.completed = true;
 
@@ -269,12 +369,13 @@ function finishQuiz() {
 }
 
 const startMixed = document.querySelector("#start-mixed");
-startMixed.addEventListener("click", () => startQuiz(mixedTest, startMixed));
+startMixed.addEventListener("click", () => openQuiz(mixedTest, startMixed));
 closeQuiz.addEventListener("click", () => quiz.close());
 quiz.addEventListener("close", () => {
   const topicId = quizOpener?.dataset.topic;
   attempt = undefined;
   renderCatalog();
+  renderProgress();
   const opener = topicId ? catalog.querySelector('[data-topic="' + topicId + '"]') : quizOpener;
   opener?.focus();
 });
