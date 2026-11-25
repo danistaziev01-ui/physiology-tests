@@ -51,12 +51,16 @@ function loadDraft(topic) {
     if (saved?.bankSize !== topic.questions.length) return;
 
     const { index, questionIndices, responses } = saved;
-    const isReview = questionIndices !== null;
+    // Older drafts only stored a custom order for mistake reviews.
+    const isReview = saved.isReview ?? (questionIndices !== null);
+    if (typeof isReview !== "boolean" || (isReview && questionIndices === null)) return;
     let questions = topic.questions;
-    if (isReview) {
+    if (questionIndices !== null) {
       if (!Array.isArray(questionIndices) || !questionIndices.length ||
-          !questionIndices.every((position, i) => Number.isInteger(position) && position >= 0 &&
-            position < questions.length && (i === 0 || position > questionIndices[i - 1]))) return;
+          (!isReview && questionIndices.length !== questions.length) ||
+          new Set(questionIndices).size !== questionIndices.length ||
+          !questionIndices.every((position) => Number.isInteger(position) && position >= 0 &&
+            position < questions.length)) return;
       questions = questionIndices.map((position) => questions[position]);
     }
     if (!Array.isArray(responses) || responses.length > questions.length ||
@@ -97,11 +101,12 @@ function storeDraft(topic, draft) {
 function saveDraft() {
   const { topic, questions, isReview, index, answers, completed } = attempt;
   if (completed) return;
-  if (!isReview && answers.length === 1 && !answers[0].selectedIndices.length) return;
+  if (questions === topic.questions && answers.length === 1 && !answers[0].selectedIndices.length) return;
   storeDraft(topic, {
     bankSize: topic.questions.length,
     index,
-    questionIndices: isReview ? questions.map((question) => topic.questions.indexOf(question)) : null,
+    isReview,
+    questionIndices: questions === topic.questions ? null : questions.map((question) => topic.questions.indexOf(question)),
     responses: answers.map(({ selectedIndices, passed }) => ({
       selected: selectedIndices,
       submitted: passed !== undefined,
@@ -187,8 +192,8 @@ function openQuiz(topic, opener) {
   }
 }
 
-function startQuiz(topic, opener = quizOpener, questions = topic.questions) {
-  showQuiz({ topic, questions, isReview: questions !== topic.questions, index: 0, answers: [], completed: false }, opener);
+function startQuiz(topic, opener = quizOpener, { questions = topic.questions, isReview = false } = {}) {
+  showQuiz({ topic, questions, isReview, index: 0, answers: [], completed: false }, opener);
 }
 
 function showQuiz(nextAttempt, opener) {
@@ -216,35 +221,49 @@ function goToQuestion(index) {
   renderQuestion();
 }
 
-function confirmRestart() {
-  const heading = element("h3", "result question", "Начать тест заново?");
+function confirmRestart(triggerId, headingText, actionText, onConfirm) {
+  const heading = element("h3", "result question", headingText);
   const message = element("p", "", "Ответы текущей попытки будут удалены. Лучший результат сохранится.");
   const actions = element("div", "quiz-actions");
   const cancel = button("Продолжить попытку", "button");
   cancel.id = "cancel-restart";
   cancel.addEventListener("click", () => {
     renderQuestion();
-    quizBody.querySelector("#restart-quiz").focus();
+    quizBody.querySelector("#" + triggerId).focus();
   });
-  const restart = button("Сбросить и начать заново", "button primary");
-  restart.addEventListener("click", () => {
-    const { topic } = attempt;
-    storeDraft(topic, null);
-    startQuiz(topic);
-  });
+  const restart = button(actionText, "button primary");
+  restart.addEventListener("click", onConfirm);
   actions.append(cancel, restart);
   quizBody.replaceChildren(heading, message, actions);
   cancel.focus();
 }
 
+function shuffleQuestions() {
+  const { topic, questions, isReview, answers, completed } = attempt;
+  const restart = () => {
+    const shuffled = [...questions];
+    for (let index = shuffled.length - 1; index > 0; index--) {
+      const other = Math.floor(Math.random() * (index + 1));
+      [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+    }
+    if (shuffled.every((question, index) => question === questions[index])) shuffled.push(shuffled.shift());
+    startQuiz(topic, quizOpener, { questions: shuffled, isReview });
+  };
+  if (!completed && answers.some(({ selectedIndices }) => selectedIndices.length)) {
+    confirmRestart("shuffle-quiz", "Перемешать вопросы и начать заново?", "Перемешать и начать заново", restart);
+  } else {
+    restart();
+  }
+}
+
 function renderQuestion(focusFeedback = false) {
-  const { questions, index, isReview, completed } = attempt;
+  const { topic, questions, index, isReview, completed } = attempt;
   const { prompt, options, correctIndices } = questions[index];
   const response = attempt.answers[index] ?? { selectedIndices: [] };
   attempt.answers[index] = response;
   const submitted = response.passed !== undefined;
   const multiple = correctIndices.length > 1;
-  const phase = isReview ? "Повторение · " : "";
+  const phase = isReview ? "Повторение · " : questions === topic.questions ? "" : "Случайный порядок · ";
   const counter = element("p", "quiz-counter", phase + "Вопрос " + (index + 1) + " из " + questions.length);
   const question = element("h3", "question", prompt);
   question.id = "current-question";
@@ -322,8 +341,17 @@ function renderQuestion(focusFeedback = false) {
   }
   const restart = button("Начать заново", "button");
   restart.id = "restart-quiz";
-  restart.addEventListener("click", confirmRestart);
+  restart.addEventListener("click", () => confirmRestart(restart.id, "Начать тест заново?", "Сбросить и начать заново", () => {
+    storeDraft(topic, null);
+    startQuiz(topic);
+  }));
   actions.append(restart);
+  if (questions.length > 1) {
+    const shuffle = button("Перемешать вопросы", "button");
+    shuffle.id = "shuffle-quiz";
+    shuffle.addEventListener("click", shuffleQuestions);
+    actions.append(shuffle);
+  }
   form.append(actions);
   quizBody.replaceChildren(counter, question, form);
   saveDraft();
@@ -365,7 +393,7 @@ function finishQuiz() {
   retry.addEventListener("click", () => startQuiz(topic));
   if (missedQuestions.length) {
     const retryMistakes = button("Повторить ошибки (" + missedQuestions.length + ")", "button primary");
-    retryMistakes.addEventListener("click", () => startQuiz(topic, quizOpener, missedQuestions));
+    retryMistakes.addEventListener("click", () => startQuiz(topic, quizOpener, { questions: missedQuestions, isReview: true }));
     actions.append(retryMistakes);
   }
   actions.append(back, done, retry);
