@@ -4,11 +4,13 @@ const storageKey = "physiology-journal-results-v1";
 const draftKeyPrefix = "physiology-journal-draft-v1:";
 const memoryDrafts = new Map();
 const catalog = document.querySelector("#chapters");
+const dentalCatalog = document.querySelector("#dental-chapters");
 const quiz = document.querySelector("#quiz");
 const quizTitle = document.querySelector("#quiz-title");
 const quizBody = document.querySelector("#quiz-body");
 const closeQuiz = document.querySelector("#quiz-close");
 const letters = ["А", "Б", "В", "Г", "Д"];
+const allTopics = [...topics, ...dentalTopics];
 const digestion = topics.find(({ id }) => id === "digestion");
 const maxillofacial = topics.find(({ id }) => id === "maxillofacial");
 const mixedTest = {
@@ -27,7 +29,7 @@ function loadResults() {
   const loaded = new Map();
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey));
-    for (const { id, questions } of [...topics, mixedTest]) {
+    for (const { id, questions } of [...allTopics, mixedTest]) {
       const saved = stored?.[id];
       // The first version stored the score as a number and every quiz had three questions.
       const result = Number.isInteger(saved) ? { score: saved, total: 3 } : saved;
@@ -133,10 +135,10 @@ function quantity(count, forms) {
   return count + " " + forms[!teens && last === 1 ? 0 : !teens && last >= 2 && last <= 4 ? 1 : 2];
 }
 
-function renderCatalog() {
-  catalog.replaceChildren();
+function renderCatalog(container, entries) {
+  container.replaceChildren();
 
-  for (const topic of topics) {
+  for (const topic of entries) {
     const article = element("article", "chapter");
     const heading = element("h3", "", topic.title);
     const action = button("", "topic");
@@ -151,7 +153,7 @@ function renderCatalog() {
     tail.append(arrow);
     action.addEventListener("click", () => openQuiz(topic, action));
     article.append(heading, tail, action);
-    catalog.append(article);
+    container.append(article);
   }
 }
 
@@ -169,13 +171,13 @@ function scoreText(topic) {
 }
 
 function renderProgress() {
-  const completedTopics = topics.filter(({ id }) => results.has(id)).length;
-  document.querySelector("#progress-count").textContent = completedTopics + " из " + topics.length + " тем";
+  const completedTopics = allTopics.filter(({ id }) => results.has(id)).length;
+  document.querySelector("#progress-count").textContent = completedTopics + " из " + allTopics.length + " тем";
   document.querySelector("#progress-summary").textContent = results.size
     ? "Лучшие результаты сохраняются в этом браузере."
     : "Завершите первый тест, чтобы увидеть результат.";
   const progress = document.querySelector("#progress-bar");
-  progress.max = topics.length;
+  progress.max = allTopics.length;
   progress.value = completedTopics;
   const draft = loadDraft(mixedTest);
   document.querySelector("#mixed-summary").textContent =
@@ -435,15 +437,17 @@ quiz.addEventListener("cancel", (event) => {
 quiz.addEventListener("close", () => {
   const topicId = quizOpener?.dataset.topic;
   attempt = undefined;
-  renderCatalog();
+  renderCatalog(catalog, topics);
+  renderCatalog(dentalCatalog, dentalTopics);
   renderProgress();
-  const opener = topicId ? catalog.querySelector('[data-topic="' + topicId + '"]') : quizOpener;
+  const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]') : quizOpener;
   opener?.focus();
 });
 
-const questionCount = topics.reduce((total, topic) => total + topic.questions.length, 0);
+const questionCount = allTopics.reduce((total, topic) => total + topic.questions.length, 0);
 document.querySelector("#cover-count").textContent =
-  quantity(topics.length, ["тема", "темы", "тем"]) + " / " +
+  quantity(allTopics.length, ["тема", "темы", "тем"]) + " / " +
   quantity(questionCount, ["вопрос", "вопроса", "вопросов"]);
-renderCatalog();
+renderCatalog(catalog, topics);
+renderCatalog(dentalCatalog, dentalTopics);
 renderProgress();
