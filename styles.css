@@ -44,6 +44,7 @@ h1 { font-size: clamp(3rem, 6.05vw, 6.1rem); letter-spacing: -.076em; line-heigh
 .catalog { padding: 38px 0 48px; scroll-margin-top: 1rem; }
 .dental-catalog { margin-top: clamp(26px, 5vw, 48px); scroll-margin-top: 1rem; }
 .dental-caption { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
+.dental-catalog .chapters { grid-template-columns: minmax(0, 1fr); }
 h2 { font-size: clamp(1.9rem, 4vw, 3.65rem); line-height: 1.17; letter-spacing: -.055em; }
 .progress-panel p { margin-top: .65rem; color: var(--muted); }
 .featured-tests { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .9rem 1.2rem; margin-top: 24px; padding: clamp(14px, 2.4vw, 24px); background: var(--lavender); }

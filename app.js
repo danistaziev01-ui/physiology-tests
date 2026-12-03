@@ -10,7 +10,12 @@ const quizTitle = document.querySelector("#quiz-title");
 const quizBody = document.querySelector("#quiz-body");
 const closeQuiz = document.querySelector("#quiz-close");
 const letters = ["А", "Б", "В", "Г", "Д"];
-const allTopics = [...topics, ...dentalTopics];
+const dentalTest = {
+  id: "dentistry-semester-3",
+  title: "Все вопросы по стоматологии",
+  questions: dentalTopics.flatMap(({ questions }) => questions),
+};
+const allTopics = [...topics, dentalTest];
 const digestion = topics.find(({ id }) => id === "digestion");
 const maxillofacial = topics.find(({ id }) => id === "maxillofacial");
 const mixedTest = {
@@ -29,7 +34,8 @@ function loadResults() {
   const loaded = new Map();
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey));
-    for (const { id, questions } of [...allTopics, mixedTest]) {
+    // Keep saved scores from the earlier, separate dentistry tests.
+    for (const { id, questions } of [...allTopics, mixedTest, ...dentalTopics]) {
       const saved = stored?.[id];
       // The first version stored the score as a number and every quiz had three questions.
       const result = Number.isInteger(saved) ? { score: saved, total: 3 } : saved;
@@ -438,7 +444,7 @@ quiz.addEventListener("close", () => {
   const topicId = quizOpener?.dataset.topic;
   attempt = undefined;
   renderCatalog(catalog, topics);
-  renderCatalog(dentalCatalog, dentalTopics);
+  renderCatalog(dentalCatalog, [dentalTest]);
   renderProgress();
   const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]') : quizOpener;
   opener?.focus();
@@ -449,5 +455,5 @@ document.querySelector("#cover-count").textContent =
   quantity(allTopics.length, ["тема", "темы", "тем"]) + " / " +
   quantity(questionCount, ["вопрос", "вопроса", "вопросов"]);
 renderCatalog(catalog, topics);
-renderCatalog(dentalCatalog, dentalTopics);
+renderCatalog(dentalCatalog, [dentalTest]);
 renderProgress();
