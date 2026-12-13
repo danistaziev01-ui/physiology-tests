@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
   <script defer src="./questions.js"></script>
   <script defer src="./dentistry.js"></script>
-  <script defer src="./app.js?v=8"></script>
+  <script defer src="./app.js?v=9"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -52,6 +52,34 @@
         <h2 id="dental-title">Стоматология</h2>
         <p class="dental-caption">3-й семестр</p>
         <div class="chapters" id="dental-chapters"></div>
+        <form class="study-panel" id="study-form" aria-labelledby="study-title">
+          <h3 id="study-title">Заучивание</h3>
+          <div class="study-controls">
+            <label for="study-source">Что учить</label>
+            <select id="study-source">
+              <option value="all">Все вопросы</option>
+              <option value="mistakes">Ошибки</option>
+              <option value="unseen">Ещё не проходил</option>
+              <option value="correct">Решённые верно</option>
+            </select>
+            <fieldset>
+              <legend>Вопросов за подход</legend>
+              <div class="study-sizes">
+                <label><input type="radio" name="study-size" value="20" checked><span>20</span></label>
+                <label><input type="radio" name="study-size" value="50"><span>50</span></label>
+                <label><input type="radio" name="study-size" value="100"><span>100</span></label>
+                <label><input type="radio" name="study-size" value="200"><span>200</span></label>
+                <label><input type="radio" name="study-size" value="500"><span>500</span></label>
+              </div>
+            </fieldset>
+          </div>
+          <p id="study-availability" role="status"></p>
+          <div class="quiz-actions">
+            <button type="submit" class="button primary" id="study-start">Начать заучивание</button>
+            <button type="button" class="button" id="study-continue" hidden>Продолжить заучивание</button>
+            <button type="button" class="button" id="study-cancel" hidden>Отмена</button>
+          </div>
+        </form>
       </section>
     </section>
     <section id="progress" class="progress-panel" aria-labelledby="progress-title">

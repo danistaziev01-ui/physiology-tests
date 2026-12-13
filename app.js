@@ -2,6 +2,7 @@
 
 const storageKey = "physiology-journal-results-v1";
 const draftKeyPrefix = "physiology-journal-draft-v1:";
+const studyHistoryKey = "physiology-dentistry-answers-v1";
 const memoryDrafts = new Map();
 const catalog = document.querySelector("#chapters");
 const dentalCatalog = document.querySelector("#dental-chapters");
@@ -15,6 +16,8 @@ const dentalTest = {
   title: "Все вопросы по стоматологии",
   questions: dentalTopics.flatMap(({ questions }) => questions),
 };
+const studyTest = { id: "dentistry-study", title: "Заучивание стоматологии", questions: dentalTest.questions };
+const dentalQuestionIndices = new Map(dentalTest.questions.map((question, index) => [question, index]));
 const allTopics = [...topics, dentalTest];
 const digestion = topics.find(({ id }) => id === "digestion");
 const maxillofacial = topics.find(({ id }) => id === "maxillofacial");
@@ -27,6 +30,7 @@ const mixedTest = {
   ).flat().filter(Boolean),
 };
 const results = loadResults();
+const studyHistory = readStudyHistory();
 let attempt;
 let quizOpener;
 
@@ -65,7 +69,7 @@ function loadDraft(topic) {
     let questions = topic.questions;
     if (questionIndices !== null) {
       if (!Array.isArray(questionIndices) || !questionIndices.length ||
-          (!isReview && questionIndices.length !== questions.length) ||
+          (!isReview && topic !== studyTest && questionIndices.length !== questions.length) ||
           new Set(questionIndices).size !== questionIndices.length ||
           !questionIndices.every((position) => Number.isInteger(position) && position >= 0 &&
             position < questions.length)) return;
@@ -224,6 +228,49 @@ function gradeAnswer({ prompt, options, correctIndices }, selectedIndices) {
   };
 }
 
+function readStudyHistory() {
+  const history = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(studyHistoryKey));
+    for (let index = 0; index < dentalTest.questions.length; index++) {
+      if (typeof saved?.[index] === "boolean") history[index] = saved[index];
+    }
+  } catch {
+    // Keep the answers in memory if browser storage is unavailable.
+  }
+  return history;
+}
+
+function saveStudyHistory() {
+  try {
+    localStorage.setItem(studyHistoryKey, JSON.stringify(studyHistory));
+  } catch {
+    // Keep the answers in memory if browser storage is unavailable.
+  }
+}
+
+function importDraftAnswers() {
+  let changed = false;
+  for (const topic of [dentalTest, ...dentalTopics]) {
+    const draft = loadDraft(topic);
+    if (!draft) continue;
+    for (const [index, response] of draft.answers.entries()) {
+      const position = dentalQuestionIndices.get(draft.questions[index]);
+      if (typeof response.passed !== "boolean" || position in studyHistory) continue;
+      studyHistory[position] = response.passed;
+      changed = true;
+    }
+  }
+  if (changed) saveStudyHistory();
+}
+
+function rememberAnswer(question, passed) {
+  const index = dentalQuestionIndices.get(question);
+  if (index === undefined) return;
+  Object.assign(studyHistory, readStudyHistory(), { [index]: passed });
+  saveStudyHistory();
+}
+
 function goToQuestion(index) {
   attempt.index = index;
   renderQuestion();
@@ -246,14 +293,19 @@ function confirmRestart(triggerId, headingText, actionText, onConfirm) {
   cancel.focus();
 }
 
+function shuffledQuestions(questions) {
+  const shuffled = [...questions];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+  }
+  return shuffled;
+}
+
 function shuffleQuestions() {
   const { topic, questions, isReview, answers, completed } = attempt;
   const restart = () => {
-    const shuffled = [...questions];
-    for (let index = shuffled.length - 1; index > 0; index--) {
-      const other = Math.floor(Math.random() * (index + 1));
-      [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
-    }
+    const shuffled = shuffledQuestions(questions);
     if (shuffled.every((question, index) => question === questions[index])) shuffled.push(shuffled.shift());
     startQuiz(topic, quizOpener, { questions: shuffled, isReview });
   };
@@ -271,7 +323,8 @@ function renderQuestion(focusFeedback = false) {
   attempt.answers[index] = response;
   const submitted = response.passed !== undefined;
   const multiple = correctIndices.length > 1;
-  const phase = isReview ? "Повторение · " : questions === topic.questions ? "" : "Случайный порядок · ";
+  const phase = isReview ? "Повторение · " : topic === studyTest ? "Заучивание · "
+    : questions === topic.questions ? "" : "Случайный порядок · ";
   const counter = element("p", "quiz-counter", phase + "Вопрос " + (index + 1) + " из " + questions.length);
   const question = element("h3", "question", prompt);
   question.id = "current-question";
@@ -343,7 +396,9 @@ function renderQuestion(focusFeedback = false) {
       event.preventDefault();
       const selected = response.selectedIndices;
       if (!selected.length || response.passed !== undefined) return;
-      attempt.answers[index] = gradeAnswer(questions[index], selected);
+      const answer = gradeAnswer(questions[index], selected);
+      attempt.answers[index] = answer;
+      rememberAnswer(questions[index], answer.passed);
       renderQuestion(true);
     });
   }
@@ -351,7 +406,7 @@ function renderQuestion(focusFeedback = false) {
   restart.id = "restart-quiz";
   restart.addEventListener("click", () => confirmRestart(restart.id, "Начать тест заново?", "Сбросить и начать заново", () => {
     storeDraft(topic, null);
-    startQuiz(topic);
+    startQuiz(topic, quizOpener, topic === studyTest ? { questions, isReview } : undefined);
   }));
   actions.append(restart);
   if (questions.length > 1) {
@@ -383,7 +438,7 @@ function finishQuiz() {
   const missedQuestions = questions.filter((_, index) => !answers[index].passed);
   const score = answers.length - missedQuestions.length;
   if (!completed) storeDraft(topic, null);
-  if (!isReview && !completed) saveScore(topic, score, answers.length);
+  if (!isReview && !completed && topic !== studyTest) saveScore(topic, score, answers.length);
   attempt.completed = true;
 
   const result = element("p", "result");
@@ -395,10 +450,10 @@ function finishQuiz() {
   const actions = element("div", "quiz-actions");
   const done = button("К оглавлению", missedQuestions.length ? "button" : "button primary");
   const back = button("К вопросам", "button");
-  const retry = button("Пройти весь тест заново", "button");
+  const retry = button(topic === studyTest ? "Повторить этот набор" : "Пройти весь тест заново", "button");
   done.addEventListener("click", () => quiz.close());
   back.addEventListener("click", () => goToQuestion(attempt.index));
-  retry.addEventListener("click", () => startQuiz(topic));
+  retry.addEventListener("click", () => startQuiz(topic, quizOpener, topic === studyTest ? { questions, isReview } : undefined));
   if (missedQuestions.length) {
     const retryMistakes = button("Повторить ошибки (" + missedQuestions.length + ")", "button primary");
     retryMistakes.addEventListener("click", () => startQuiz(topic, quizOpener, { questions: missedQuestions, isReview: true }));
@@ -430,6 +485,76 @@ function finishQuiz() {
   result.focus();
 }
 
+const studyForm = document.querySelector("#study-form");
+const studySource = document.querySelector("#study-source");
+const studyStart = document.querySelector("#study-start");
+const studyContinue = document.querySelector("#study-continue");
+const studyCancel = document.querySelector("#study-cancel");
+let replacingStudy = false;
+
+function studyPool() {
+  const source = studySource.value;
+  return dentalTest.questions.filter((_, index) => {
+    const outcome = studyHistory[index];
+    if (source === "mistakes") return outcome === false;
+    if (source === "unseen") return outcome === undefined;
+    if (source === "correct") return outcome === true;
+    return true;
+  });
+}
+
+function studyLimit() {
+  return Number(studyForm.querySelector('input[name="study-size"]:checked').value);
+}
+
+function renderStudySetup() {
+  Object.assign(studyHistory, readStudyHistory());
+  const poolSize = studyPool().length;
+  const count = Math.min(poolSize, studyLimit());
+  const draft = loadDraft(studyTest);
+  const questionForms = ["вопрос", "вопроса", "вопросов"];
+  let status = "В наборе " + quantity(count, questionForms) + " из " + poolSize + " доступных.";
+  if (!count) status = "В этой группе пока нет вопросов.";
+  if (replacingStudy) status = "Новый набор заменит незавершённое заучивание. " + status;
+  document.querySelector("#study-availability").textContent = status;
+  studyStart.disabled = !count;
+  studyStart.textContent = replacingStudy ? "Заменить набор и начать"
+    : draft ? "Начать новый набор" : "Начать заучивание";
+  studyContinue.hidden = !draft || replacingStudy;
+  studyContinue.textContent = draft
+    ? "Продолжить заучивание (" + (draft.index + 1) + " из " + draft.questions.length + ")"
+    : "Продолжить заучивание";
+  studyCancel.hidden = !replacingStudy;
+}
+
+studyForm.addEventListener("change", () => {
+  replacingStudy = false;
+  renderStudySetup();
+});
+studyForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  renderStudySetup();
+  if (studyStart.disabled) return;
+  if (loadDraft(studyTest) && !replacingStudy) {
+    replacingStudy = true;
+    renderStudySetup();
+    return;
+  }
+  replacingStudy = false;
+  const questions = shuffledQuestions(studyPool()).slice(0, studyLimit());
+  startQuiz(studyTest, studyStart, { questions });
+});
+studyContinue.addEventListener("click", () => {
+  const draft = loadDraft(studyTest);
+  if (draft) showQuiz(draft, studyContinue);
+  else renderStudySetup();
+});
+studyCancel.addEventListener("click", () => {
+  replacingStudy = false;
+  renderStudySetup();
+  studyStart.focus();
+});
+
 const startMixed = document.querySelector("#start-mixed");
 startMixed.addEventListener("click", () => openQuiz(mixedTest, startMixed));
 closeQuiz.addEventListener("click", () => quiz.close());
@@ -446,7 +571,9 @@ quiz.addEventListener("close", () => {
   renderCatalog(catalog, topics);
   renderCatalog(dentalCatalog, [dentalTest]);
   renderProgress();
-  const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]') : quizOpener;
+  renderStudySetup();
+  const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]')
+    : quizOpener === studyContinue && studyContinue.hidden ? studyStart : quizOpener;
   opener?.focus();
 });
 
@@ -457,3 +584,5 @@ document.querySelector("#cover-count").textContent =
 renderCatalog(catalog, topics);
 renderCatalog(dentalCatalog, [dentalTest]);
 renderProgress();
+importDraftAnswers();
+renderStudySetup();
