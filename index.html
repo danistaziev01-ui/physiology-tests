@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=5">
+  <link rel="stylesheet" href="./styles.css?v=6">
   <script defer src="./questions.js"></script>
   <script defer src="./dentistry.js"></script>
-  <script defer src="./app.js?v=9"></script>
+  <script defer src="./app.js?v=10"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -52,11 +52,17 @@
         <h2 id="dental-title">Стоматология</h2>
         <p class="dental-caption">3-й семестр</p>
         <div class="chapters" id="dental-chapters"></div>
-        <form class="study-panel" id="study-form" aria-labelledby="study-title">
-          <h3 id="study-title">Заучивание</h3>
+        <div id="dental-study"></div>
+        <h3 class="study-topics-title">Разделы стоматологии</h3>
+        <div id="dental-study-topics"></div>
+      </section>
+    </section>
+    <template id="study-template">
+        <form class="study-panel">
+          <h3 data-study-title>Заучивание</h3>
           <div class="study-controls">
-            <label for="study-source">Что учить</label>
-            <select id="study-source">
+            <label data-study-source-label>Что учить</label>
+            <select data-study-source>
               <option value="all">Все вопросы</option>
               <option value="mistakes">Ошибки</option>
               <option value="unseen">Ещё не проходил</option>
@@ -73,15 +79,14 @@
               </div>
             </fieldset>
           </div>
-          <p id="study-availability" role="status"></p>
+          <p data-study-availability role="status"></p>
           <div class="quiz-actions">
-            <button type="submit" class="button primary" id="study-start">Начать заучивание</button>
-            <button type="button" class="button" id="study-continue" hidden>Продолжить заучивание</button>
-            <button type="button" class="button" id="study-cancel" hidden>Отмена</button>
+            <button type="submit" class="button primary" data-study-start>Начать заучивание</button>
+            <button type="button" class="button" data-study-continue hidden>Продолжить заучивание</button>
+            <button type="button" class="button" data-study-cancel hidden>Отмена</button>
           </div>
         </form>
-      </section>
-    </section>
+    </template>
     <section id="progress" class="progress-panel" aria-labelledby="progress-title">
       <div>
         <h2 id="progress-title">Мой прогресс</h2>

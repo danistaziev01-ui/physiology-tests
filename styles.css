@@ -58,6 +58,10 @@ h1 { font-size: clamp(3rem, 6.05vw, 6.1rem); letter-spacing: -.076em; line-heigh
 .study-sizes input:checked + span { background: var(--blue); color: white; }
 .study-sizes input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 3px; }
 .study-panel .quiz-actions { margin-bottom: 0; }
+.study-topics-title { margin: 1.65rem 0 .45rem; font: 400 1.22rem/1.3 var(--display); }
+.study-section { border-top: 1px solid var(--line); }
+.study-section summary { padding: .8rem .35rem; cursor: pointer; font-weight: 600; }
+.study-section .study-panel { margin: 0 0 .75rem; }
 h2 { font-size: clamp(1.9rem, 4vw, 3.65rem); line-height: 1.17; letter-spacing: -.055em; }
 .progress-panel p { margin-top: .65rem; color: var(--muted); }
 .featured-tests { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .9rem 1.2rem; margin-top: 24px; padding: clamp(14px, 2.4vw, 24px); background: var(--lavender); }
