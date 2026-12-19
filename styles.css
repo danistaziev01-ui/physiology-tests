@@ -144,3 +144,44 @@ dialog::backdrop { background: #11132eb0; }
   .masthead nav { gap: .55rem; }
   .brand { font-size: .88rem; }
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #161825;
+  --ink: #f0eff9;
+  --muted: #bbbbd1;
+  --blue: #a7b6ff;
+  --line: #44485f;
+  --lavender: #282d49;
+}
+[data-theme="dark"] :is(.button.primary,.mark,.study-sizes input:checked + span) { color: #141831; }
+[data-theme="dark"] .button.primary:hover:not(:disabled) { background: #c5cfff; }
+[data-theme="dark"] :is(.skip,.answer) { background: #212434; }
+[data-theme="dark"] .answer:has(:checked) { background: var(--lavender); }
+[data-theme="dark"] .answer.correct { background: #15382e; border-color: #69c794; }
+[data-theme="dark"] .answer.incorrect { background: #472834; border-color: #ed879b; }
+.masthead nav { align-items:center; flex-wrap:wrap; }
+#theme { border:1px solid var(--line); background:none; padding:.45rem .7rem; color:var(--blue); }
+#theme:hover { background:var(--lavender); }
+.chapter h3, .dialog-head h2, .question, .answer, .review { overflow-wrap:anywhere; }
+.editor { max-width:790px; padding-block: 34px 70px; }
+.editor p, .editor pre { margin:.85rem 0; color:var(--muted); }
+.editor pre { white-space:pre-wrap; }
+.editor label:not(.file) { display:block; font-weight:600; margin-top:1rem; }
+.editor :is(input:not([type]),textarea,select) { width:100%; min-width:0; display:block; padding:.7rem; border:1px solid var(--line); background:var(--paper); color:var(--ink); font:400 1rem/1.45 var(--text); resize:vertical; }
+.editor label :is(input,textarea) { margin-top:.4rem; }
+.editor .file { position:relative; overflow:hidden; }
+.file input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
+.file:focus-within { outline:3px solid var(--ink); outline-offset:2px; }
+.choice,.toolbar { display:flex; align-items:center; gap:.65rem; margin:.6rem 0; }
+.choice input { width:22px; height:22px; accent-color:var(--blue); flex-shrink:0; cursor:pointer; }
+.choice:has(:checked) textarea { border-color:var(--blue); }
+.editor [role=status] { color:var(--blue); font-weight:600; overflow-wrap:anywhere; }
+.publish { border-top:1px solid var(--line); padding-top:1.25rem; margin-top:2rem; }
+.publish h3 { font:400 1.65rem var(--display); }
+.publish li { margin-bottom:.6rem; }
+@media(max-width:760px) {
+  .masthead { flex-wrap:wrap; gap:.5rem; padding-block:.7rem; }
+  .masthead nav { width:100%; justify-content:space-between; gap:.45rem; }
+  .editor .toolbar .button { padding:.5rem; }
+}

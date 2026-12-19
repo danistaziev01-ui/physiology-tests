@@ -10,7 +10,9 @@ const quiz = document.querySelector("#quiz");
 const quizTitle = document.querySelector("#quiz-title");
 const quizBody = document.querySelector("#quiz-body");
 const closeQuiz = document.querySelector("#quiz-close");
-const letters = ["А", "Б", "В", "Г", "Д"];
+const letters = [..."АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ"];
+const extra = [];
+const extraList = document.querySelector("#extra-list");
 const dentalTest = {
   id: "dentistry-semester-3",
   title: "Все вопросы по стоматологии",
@@ -242,7 +244,7 @@ function readStudyHistory() {
   const history = {};
   try {
     const saved = JSON.parse(localStorage.getItem(studyHistoryKey));
-    for (let index = 0; index < studyQuestionIndices.size; index++) {
+    for (const index of studyQuestionIndices.values()) {
       if (typeof saved?.[index] === "boolean") history[index] = saved[index];
     }
   } catch {
@@ -603,6 +605,7 @@ quiz.addEventListener("close", () => {
   attempt = undefined;
   renderCatalog(catalog, topics);
   renderCatalog(dentalCatalog, [dentalTest]);
+  renderCatalog(extraList, extra);
   renderProgress();
   refreshAllStudySetups();
   const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]')
@@ -610,10 +613,13 @@ quiz.addEventListener("close", () => {
   opener?.focus();
 });
 
-const questionCount = allTopics.reduce((total, topic) => total + topic.questions.length, 0);
-document.querySelector("#cover-count").textContent =
-  quantity(allTopics.length, ["тема", "темы", "тем"]) + " / " +
-  quantity(questionCount, ["вопрос", "вопроса", "вопросов"]);
+function updateCounts() {
+  const questionCount = allTopics.reduce((total, topic) => total + topic.questions.length, 0);
+  document.querySelector("#cover-count").textContent =
+    quantity(allTopics.length, ["тема", "темы", "тем"]) + " / " +
+    quantity(questionCount, ["вопрос", "вопроса", "вопросов"]);
+}
+updateCounts();
 for (const topic of topics) {
   studySections.set(topic.id, createStudySection(topic, "Заучивание"));
 }
@@ -627,3 +633,26 @@ renderCatalog(dentalCatalog, [dentalTest]);
 renderProgress();
 importDraftAnswers();
 refreshAllStudySetups();
+
+async function loadExtraTests() {
+  const response = await fetch("./tests.json", { cache: "no-cache" });
+  if (!response.ok) throw Error();
+  const entries = await response.json();
+  for (const topic of entries) {
+    if (!/^custom-[a-f0-9-]{36}$/.test(topic.id) || !topic.questions?.length) continue;
+    extra.push(topic);
+    allTopics.push(topic);
+    topic.questions.forEach((question, i) => studyQuestionIndices.set(question, topic.id + ":" + i));
+    studySections.set(topic.id, createStudySection(topic, "Заучивание"));
+  }
+  Object.assign(studyHistory, readStudyHistory());
+  for (const [id, result] of loadResults()) results.set(id, result);
+  renderCatalog(extraList, extra);
+  document.querySelector("#extra").hidden = !extra.length;
+  updateCounts();
+  renderProgress();
+  refreshAllStudySetups();
+}
+if (location.protocol !== "file:") loadExtraTests().catch(() => {
+  catalog.before(element("p", "", "Не удалось загрузить новые тесты. Обновите страницу."));
+});

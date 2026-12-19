@@ -9,10 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=7">
   <script defer src="./questions.js"></script>
   <script defer src="./dentistry.js"></script>
-  <script defer src="./app.js?v=10"></script>
+  <script defer src="./app.js?v=11"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -21,6 +22,8 @@
     <nav aria-label="Основное меню">
       <a href="#contents">Оглавление</a>
       <a href="#progress">Мой прогресс</a>
+      <a href="./admin.html">Админка</a>
+      <button id="theme" type="button">Тёмная тема</button>
     </nav>
   </header>
   <main id="main" class="wrap">
@@ -39,6 +42,10 @@
     </section>
     <section id="contents" class="catalog" aria-labelledby="contents-title">
       <h2 id="contents-title">Оглавление</h2>
+      <section id="extra" hidden>
+        <h3 class="study-topics-title">Новые тесты</h3>
+        <div class="chapters" id="extra-list"></div>
+      </section>
       <div class="chapters" id="chapters"></div>
       <div class="featured-tests" aria-labelledby="featured-title">
         <div>
