@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "id": "custom-1a766307-6b52-4fc6-b727-34d65e0ebb67",
+    "title": "Славик",
+    "questions": [
+      {
+        "prompt": "Даун?",
+        "options": [
+          "Да",
+          "Нет"
+        ],
+        "correctIndices": [
+          0
+        ]
+      }
+    ]
+  }
+]
