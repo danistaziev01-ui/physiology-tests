@@ -10,7 +10,8 @@ const quiz = document.querySelector("#quiz");
 const quizTitle = document.querySelector("#quiz-title");
 const quizBody = document.querySelector("#quiz-body");
 const closeQuiz = document.querySelector("#quiz-close");
-const letters = [..."АБВГД"];
+const letters = [..."АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ"];
+const bioCatalog = document.querySelector("#bio-chapters");
 const dentalTest = {
   id: "dentistry-semester-3",
   title: "Все вопросы по стоматологии",
@@ -19,9 +20,9 @@ const dentalTest = {
 const studySections = new Map();
 const refreshStudySetups = [];
 const studyQuestionIndices = new Map(
-  [...dentalTest.questions, ...topics.flatMap(({ questions }) => questions)].map((question, index) => [question, index]),
+  [...dentalTest.questions, ...topics.flatMap(({ questions }) => questions), ...bioTest.questions].map((question, index) => [question, index]),
 );
-const allTopics = [...topics, dentalTest];
+const allTopics = [...topics, dentalTest, bioTest];
 const digestion = topics.find(({ id }) => id === "digestion");
 const maxillofacial = topics.find(({ id }) => id === "maxillofacial");
 const mixedTest = {
@@ -261,7 +262,7 @@ function saveStudyHistory() {
 
 function importDraftAnswers() {
   let changed = false;
-  for (const topic of [dentalTest, ...dentalTopics, ...topics, mixedTest]) {
+  for (const topic of [...allTopics, ...dentalTopics, mixedTest]) {
     const draft = loadDraft(topic);
     if (!draft) continue;
     for (const [index, response] of draft.answers.entries()) {
@@ -326,9 +327,21 @@ function shuffleQuestions() {
   }
 }
 
+function questionHeading(tag, className, q, prefix = "") {
+  const heading = element(tag, className, prefix + q.prompt);
+  for (const src of q.figures || []) {
+    const img = element("img");
+    img.src = src;
+    img.alt = "Иллюстрация к заданию по биохимии";
+    img.style.cssText = "display:block;max-width:100%;height:auto;margin:.8rem auto;background:white;padding:5px";
+    heading.append(img);
+  }
+  return heading;
+}
+
 function renderQuestion(focusFeedback = false) {
   const { topic, questions, index, isReview, completed } = attempt;
-  const { prompt, options, correctIndices } = questions[index];
+  const { options, correctIndices } = questions[index];
   const response = attempt.answers[index] ?? { selectedIndices: [] };
   attempt.answers[index] = response;
   const submitted = response.passed !== undefined;
@@ -336,7 +349,7 @@ function renderQuestion(focusFeedback = false) {
   const phase = isReview ? "Повторение · " : topic.isStudy ? "Заучивание · "
     : questions === topic.questions ? "" : "Случайный порядок · ";
   const counter = element("p", "quiz-counter", phase + "Вопрос " + (index + 1) + " из " + questions.length);
-  const question = element("h3", "question", prompt);
+  const question = questionHeading("h3", "question", questions[index]);
   question.id = "current-question";
   question.tabIndex = -1;
   const form = element("form");
@@ -479,7 +492,7 @@ function finishQuiz() {
     const openQuestion = button("Открыть вопрос " + (index + 1), "button");
     openQuestion.addEventListener("click", () => goToQuestion(index));
     details.append(
-      element("summary", "", (answer.passed ? "Верно. " : "Ошибка. ") + answer.prompt),
+      questionHeading("summary", "", questions[index], answer.passed ? "Верно. " : "Ошибка. "),
       element("p", "", "Ваш выбор — " + answer.selected),
       element("p", "", "По ключу — " + answer.correct),
       openQuestion,
@@ -513,6 +526,11 @@ function createStudyForm(topic, isFullBank = false) {
     isStudy: true,
   };
   const form = document.querySelector("#study-template").content.firstElementChild.cloneNode(true);
+  if (topic === bioTest) {
+    const largest = form.querySelector('input[value="500"]');
+    largest.value = String(topic.questions.length);
+    largest.nextElementSibling.textContent = largest.value;
+  }
   form.id = isFullBank ? "study-form" : study.id + "-form";
   form.setAttribute("aria-label", study.title);
   const source = form.querySelector("[data-study-source]");
@@ -604,6 +622,7 @@ quiz.addEventListener("close", () => {
   const topicId = quizOpener?.dataset.topic;
   attempt = undefined;
   renderCatalog(catalog, topics);
+  renderCatalog(bioCatalog, [bioTest]);
   renderCatalog(dentalCatalog, [dentalTest]);
   renderProgress();
   refreshAllStudySetups();
@@ -623,11 +642,13 @@ for (const topic of topics) {
   studySections.set(topic.id, createStudySection(topic, "Заучивание"));
 }
 document.querySelector("#dental-study").append(createStudyForm(dentalTest, true));
+document.querySelector("#bio-study").append(createStudyForm(bioTest));
 const dentalStudyTopics = document.querySelector("#dental-study-topics");
 for (const topic of dentalTopics) {
   dentalStudyTopics.append(createStudySection(topic, topic.title));
 }
 renderCatalog(catalog, topics);
+renderCatalog(bioCatalog, [bioTest]);
 renderCatalog(dentalCatalog, [dentalTest]);
 renderProgress();
 importDraftAnswers();
@@ -740,7 +761,7 @@ function playPractice(study, mode, state, persist, clear) {
       review.append(element("h3","question",timed ? "Что повторить" : "Было сложно"));
       for (const i of state.missed) {
         const q = study.questions[i], item = element("details");
-        item.append(element("summary","",q.prompt),element("p","",gradeAnswer(q,[]).correct));
+        item.append(questionHeading("summary","",q),element("p","",gradeAnswer(q,[]).correct));
         review.append(item);
       }
     }
@@ -772,7 +793,7 @@ function playPractice(study, mode, state, persist, clear) {
     bar.max = state.total;
     bar.value = count;
     bar.setAttribute("aria-label","Пройдено");
-    const question = element("h3","question",q.prompt);
+    const question = questionHeading("h3","question",q);
     const body = element("div",cards ? "memory-card" : "game-body");
     const actions = element("div","quiz-actions");
     body.append(question);

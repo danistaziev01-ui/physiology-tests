@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f5">
-  <meta name="description" content="Тесты по физиологии человека и стоматологии с разбором ответов.">
+  <meta name="description" content="Тесты по физиологии, биохимии и стоматологии с разбором ответов.">
   <title>тесты стомат</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,7 +13,8 @@
   <link rel="stylesheet" href="./styles.css?v=8">
   <script defer src="./questions.js"></script>
   <script defer src="./dentistry.js"></script>
-  <script defer src="./app.js?v=13"></script>
+  <script defer src="./biochemistry.js"></script>
+  <script defer src="./app.js?v=14"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -30,7 +31,7 @@
       <div class="cover-copy">
         <p class="edition">Учебный журнал <span></span> Выпуск № 01</p>
         <h1 id="title">тесты<br> стомат</h1>
-        <p class="intro">Тесты по физиологии и стоматологии. Выберите тему, проверьте себя и разберите ответы.</p>
+        <p class="intro">Тесты по физиологии, биохимии и стоматологии. Выберите тему, проверьте себя и разберите ответы.</p>
         <a class="button primary" href="#contents">Выбрать тему <span aria-hidden="true">↓</span></a>
         <p class="cover-count" id="cover-count"></p>
       </div>
@@ -50,6 +51,12 @@
         <button type="button" class="button primary" id="start-mixed">Пройти обе темы</button>
       </div>
       <noscript><p>Включите JavaScript, чтобы открыть оглавление и пройти тесты.</p></noscript>
+      <section id="biochemistry" class="dental-catalog" aria-labelledby="biochemistry-title">
+        <h2 id="biochemistry-title">Биохимия</h2>
+        <p class="dental-caption">Вопросы и ключи из теста <a href="https://onlinetestpad.com/hna45culfmap4" target="_blank" rel="noopener">«экзамен бх» · Online Test Pad ↗</a></p>
+        <div class="chapters" id="bio-chapters"></div>
+        <div id="bio-study"></div>
+      </section>
       <section id="dentistry" class="dental-catalog" aria-labelledby="dental-title">
         <h2 id="dental-title">Стоматология</h2>
         <p class="dental-caption">3-й семестр</p>
