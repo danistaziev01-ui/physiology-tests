@@ -10,9 +10,7 @@ const quiz = document.querySelector("#quiz");
 const quizTitle = document.querySelector("#quiz-title");
 const quizBody = document.querySelector("#quiz-body");
 const closeQuiz = document.querySelector("#quiz-close");
-const letters = [..."АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ"];
-const extra = [];
-const extraList = document.querySelector("#extra-list");
+const letters = [..."АБВГД"];
 const dentalTest = {
   id: "dentistry-semester-3",
   title: "Все вопросы по стоматологии",
@@ -528,7 +526,9 @@ function createStudyForm(topic, isFullBank = false) {
 
   const limit = () => Number(form.querySelector('input[name="study-size"]:checked').value);
   const pool = () => studyPool(study.questions, source.value);
+  const refreshGames = setupGames(form, study, source, limit);
   function refresh() {
+    refreshGames();
     const poolSize = pool().length;
     const count = Math.min(poolSize, limit());
     const draft = loadDraft(study);
@@ -605,7 +605,6 @@ quiz.addEventListener("close", () => {
   attempt = undefined;
   renderCatalog(catalog, topics);
   renderCatalog(dentalCatalog, [dentalTest]);
-  renderCatalog(extraList, extra);
   renderProgress();
   refreshAllStudySetups();
   const opener = topicId ? document.querySelector('[data-topic="' + topicId + '"]')
@@ -634,25 +633,203 @@ renderProgress();
 importDraftAnswers();
 refreshAllStudySetups();
 
-async function loadExtraTests() {
-  const response = await fetch("./tests.json", { cache: "no-cache" });
-  if (!response.ok) throw Error();
-  const entries = await response.json();
-  for (const topic of entries) {
-    if (!/^custom-[a-f0-9-]{36}$/.test(topic.id) || !topic.questions?.length) continue;
-    extra.push(topic);
-    allTopics.push(topic);
-    topic.questions.forEach((question, i) => studyQuestionIndices.set(question, topic.id + ":" + i));
-    studySections.set(topic.id, createStudySection(topic, "Заучивание"));
-  }
-  Object.assign(studyHistory, readStudyHistory());
-  for (const [id, result] of loadResults()) results.set(id, result);
-  renderCatalog(extraList, extra);
-  document.querySelector("#extra").hidden = !extra.length;
-  updateCounts();
-  renderProgress();
-  refreshAllStudySetups();
+// Separate queues keep short practice sessions independent of test attempts.
+function setupGames(form, study, source, limit) {
+  const panel = element("div", "games");
+  panel.append(element("h4", "", "Тренировки"));
+  form.append(panel);
+  const modes = [
+    ["cards", "Вспомни сам", "Откройте ответ и оцените себя. Забытые карточки вернутся раньше."],
+    ["speed", "Раунд на 5 минут", "В режиме «Все вопросы» чередуются новые вопросы и ошибки, затем знакомые."],
+    ["errors", "Дожми ошибки", "Только ошибки раздела. Ответьте верно дважды подряд на каждый вопрос."]
+  ];
+  const refreshers = modes.map(([mode, name, hint]) => {
+    const key = "stomat-practice-v1:" + study.id + ":" + mode;
+    const row = element("div", "game-row");
+    const launch = button(name, "button");
+    const description = element("span", "", hint);
+    row.append(launch, description);
+    panel.append(row);
+    let state;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved?.queue) && saved.queue.every(i => Number.isInteger(i) && study.questions[i])) state = saved;
+    } catch {}
+    function persist() {
+      try {
+        if (state) localStorage.setItem(key, JSON.stringify(state));
+        else localStorage.removeItem(key);
+      } catch { description.textContent = "Сохранение доступно только до обновления страницы."; }
+    }
+    const pool = group => studyPool(study.questions, group);
+    function makeQueue() {
+      let list;
+      if (mode === "speed" && source.value === "all") {
+        const a = shuffledQuestions(pool("unseen")), b = shuffledQuestions(pool("mistakes"));
+        list = [];
+        while (a.length || b.length) {
+          if (a.length) list.push(a.pop());
+          if (b.length) list.push(b.pop());
+        }
+        list.push(...shuffledQuestions(pool("correct")));
+      } else list = shuffledQuestions(pool(mode === "errors" ? "mistakes" : source.value));
+      return list.slice(0,limit()).map(q => study.questions.indexOf(q));
+    }
+    launch.onclick = () => {
+      if (!state) {
+        const queue = makeQueue();
+        if (!queue.length) return;
+        state = {queue,total:queue.length,streak:{},hits:0,turns:0,missed:[],remaining:300000};
+      }
+      quizOpener = launch;
+      quizTitle.textContent = name;
+      quiz.showModal();
+      playPractice(study, mode, state, persist, () => { state = null; persist(); });
+    };
+    return () => {
+      const available = pool(mode === "errors" ? "mistakes" : source.value).length;
+      launch.disabled = !state && !available;
+      launch.textContent = state ? (state.queue.length ? "Продолжить · " : "Итог · ") + name : name;
+      description.textContent = launch.disabled ? (mode === "errors" ? "Ошибок в этом разделе пока нет." : "В выбранной группе нет вопросов.") :
+        state ? "Осталось " + state.queue.length + " из " + state.total + ". " + hint : hint;
+    };
+  });
+  return () => refreshers.forEach(fn => fn());
 }
-if (location.protocol !== "file:") loadExtraTests().catch(() => {
-  catalog.before(element("p", "", "Не удалось загрузить новые тесты. Обновите страницу."));
-});
+
+function playPractice(study, mode, state, persist, clear) {
+  const cards = mode === "cards", timed = mode === "speed";
+  const deadline = Date.now() + state.remaining;
+  let timer, done = false;
+  const clock = element("strong", "game-time");
+  const queue = state.queue;
+  function save() {
+    if (timed) state.remaining = Math.max(0,deadline-Date.now());
+    persist();
+  }
+  window.addEventListener("pagehide", save);
+  quiz.addEventListener("close", () => {
+    window.removeEventListener("pagehide", save);
+    clearInterval(timer);
+    if (!done) save();
+  }, {once:true});
+  function action(label, fn, primary = false) {
+    const control = button(label, primary ? "button primary" : "button");
+    control.onclick = fn;
+    return control;
+  }
+  function show(...nodes) {
+    quizBody.replaceChildren(...nodes);
+    quiz.scrollTop = 0;
+    quizTitle.tabIndex = -1;
+    quizTitle.focus();
+  }
+  function finish() {
+    window.removeEventListener("pagehide", save);
+    done = true;
+    clearInterval(timer);
+    clear();
+    const result = element("div", "result");
+    const completed = state.total - queue.length;
+    result.append(element("strong", "", timed && queue.length ? "Время вышло" : "Готово!"),
+      element("p", "", cards ? "Вспомнили без подсказки — " + completed + " из " + state.total + ". Показов — " + state.turns :
+      timed ? "Верно — " + state.hits + " из " + state.turns + ". Осталось без ответа — " + queue.length :
+      "Закреплено вопросов — " + completed + ". Всего ответов — " + state.turns));
+    const review = element("div","review");
+    if (state.missed.length) {
+      review.append(element("h3","question",timed ? "Что повторить" : "Было сложно"));
+      for (const i of state.missed) {
+        const q = study.questions[i], item = element("details");
+        item.append(element("summary","",q.prompt),element("p","",gradeAnswer(q,[]).correct));
+        review.append(item);
+      }
+    }
+    show(result, action("К разделу", () => quiz.close(), true), review);
+  }
+  function tick() {
+    const left = Math.ceil((deadline-Date.now())/1000);
+    if (left <= 0) return finish();
+    clock.textContent = Math.floor(left/60) + ":" + String(left%60).padStart(2,"0");
+  }
+  function record(pass, distance) {
+    const i = queue.shift();
+    state.turns++;
+    if (pass) state.hits++;
+    else if (!state.missed.includes(i)) state.missed.push(i);
+    if (!cards) rememberAnswer(study.questions[i],pass);
+    if (mode === "errors") state.streak[i] = pass ? (state.streak[i] || 0)+1 : 0;
+    if ((cards && !pass) || (mode === "errors" && state.streak[i]<2)) queue.splice(distance,0,i);
+    save();
+  }
+  function render() {
+    if (!queue.length || (timed && Date.now()>=deadline)) return finish();
+    const i = queue[0], q = study.questions[i];
+    const count = state.total-queue.length;
+    const info = element("p","quiz-counter",study.title + " · " + count + " из " + state.total +
+      (mode==="errors" ? " · Серия " + (state.streak[i]||0) + "/2" : ""));
+    if (timed) info.prepend(clock);
+    const bar = element("progress");
+    bar.max = state.total;
+    bar.value = count;
+    bar.setAttribute("aria-label","Пройдено");
+    const question = element("h3","question",q.prompt);
+    const body = element("div",cards ? "memory-card" : "game-body");
+    const actions = element("div","quiz-actions");
+    body.append(question);
+    if (cards) {
+      actions.append(action("Показать ответ", () => {
+        for (const j of q.correctIndices) body.append(element("p","memory-answer",q.options[j]));
+        actions.replaceChildren(...["Забыл","Сомневаюсь","Помню"].map((label,j) =>
+          action(label, () => { record(j===2,j===0 ? 2 : 5); render(); }, j===2)));
+        actions.firstChild.focus();
+      },true));
+    } else {
+      const answers = element("fieldset","answers");
+      const multiple = q.correctIndices.length>1;
+      if (multiple) answers.append(element("legend","answer-hint","Выберите все верные варианты."));
+      const check = action("Проверить ответ", () => {
+        if (timed && Date.now()>=deadline) return finish();
+        const selected = inputs.flatMap((input,j) => input.checked ? [j] : []);
+        const answer = gradeAnswer(q,selected);
+        inputs.forEach((input,j) => {
+          input.disabled = true;
+          if (q.correctIndices.includes(j)) input.parentElement.classList.add("correct");
+          else if (input.checked) input.parentElement.classList.add("incorrect");
+        });
+        record(answer.passed,3);
+        const feedback = element("p","feedback",answer.passed ? "Верно!" + (mode==="errors" ? " Серия " + state.streak[i] + "/2" : "") :
+          "Правильный ответ — " + answer.correct);
+        feedback.setAttribute("role","status");
+        body.append(feedback);
+        const next = action(queue.length ? "Дальше" : "Итог",render,true);
+        actions.replaceChildren(next);
+        next.focus();
+      },true);
+      check.disabled = true;
+      const inputs = q.options.map((option,j) => {
+        const label = element("label","answer"), input = element("input");
+        input.type = multiple ? "checkbox" : "radio";
+        input.name = "practice";
+        input.onchange = () => { check.disabled = !inputs.some(el=>el.checked); };
+        label.append(input,element("span","",letters[j]+". "+option));
+        answers.append(label);
+        return input;
+      });
+      body.append(answers);
+      actions.append(check);
+    }
+    const reset = action("Сбросить тренировку", () => {
+      if (confirm("Сбросить только эту тренировку? История ответов сохранится.")) {
+        done = true;
+        clearInterval(timer);
+        clear();
+        quiz.close();
+      }
+    });
+    reset.className = "game-reset";
+    show(info,bar,body,actions,reset);
+  }
+  save();
+  render();
+  if (timed && !done) { timer = setInterval(tick,250); tick(); }
+}
